@@ -64,7 +64,7 @@ TRADUCCIONES = {
         "kids_amarillo": "😟 Nechkokoa miak",
         "kids_verde": "🙂 Nechkokoa tsikitsin",
         "kids_donde": "¿Kampa mitzkokoa?:",
-        "kids_partes": ["🤕 Tsontekontli (Cabeza)", "🤢 Itetl (Pancita)", "🤒 Totonik (Fiebre)", "🩹 Kokolistli (Golpe)"]
+        "kids_partes": ["🤕 Tsontekontli", "🤢 Itetl (Pancita)", "🤒 Totonik (Fiebre)", "🩹 Kokolistli"]
     },
     "Hñähñu (Otomí)": {
         "bandera": "OTO Hñähñu", "subtitulo": "Ra ñäki pa ra 'ñethi",
@@ -81,7 +81,7 @@ TRADUCCIONES = {
         "kids_amarillo": "😟 U ndunthi",
         "kids_verde": "🙂 Ts'ʉtho ra ñ'u",
         "kids_donde": "¿Habu u?:",
-        "kids_partes": ["🤕 Ñäxu (Cabeza)", "🤢 Mbo'i (Pancita)", "🤒 Pa (Fiebre)", "🩹 'Yot'i (Golpe)"]
+        "kids_partes": ["🤕 Ñäxu", "🤢 Mbo'i (Pancita)", "🤒 Pa (Fiebre)", "🩹 'Yot'i"]
     },
     "한국어 (Coreano)": {
         "bandera": "🇰🇷 한국어", "subtitulo": "언어 장벽 없는 의료 소통 다리",
@@ -173,7 +173,7 @@ TRADUCCIONES = {
         "instruccion": "اختر مستوى الألم أو الانزعاج:",
         "verde": "🟢 انزعاج خفيف", "amarillo": "🟡 ألم متوسط مستمر", "rojo": "🔴 حالة طوارئ فورية",
         "msg_rojo": "🚨 تم إرسال تنبيه للطبيب. ابق في مكانك.",
-        "msg_mic": "🎙️ صف أعراضك بالصوت أو اكتبها أدناه:",
+"msg_mic": "🎙️ صف أعراضك بالصوت أو اكتبها أدناه:",
 "placeholder": "مثال: أعاني من صداع شديد منذ أمس...", "btn_enviar": "إرسال للطبيب",
 "procesando": "⏳ جاري الاستماع وترجمة الأعراض...",
 "msg_exito": "✅ تم إرسال الأعراض وترجمتها للطبيب.", "msg_vacio": "⚠️ يرجى كتابة أو تسجيل الأعراض.",
@@ -185,169 +185,3 @@ TRADUCCIONES = {
 "kids_donde": "اضغط على مكان الألم:",
 "kids_partes": ["🤕 الرأس", "🤢 البطن", "🤒 حمى / الحلق", "🩹 إصابة / الذراع"]
 }
-}
-def escuchar_y_traducir(texto, audio_file, idioma, es_pediatrico=False):
-contexto_edad = "El paciente es un NIÑO/MENOR DE EDAD (Modo Pediátrico). " if es_pediatrico else ""
-prompt = (
-f"Eres un asistente de triaje hospitalario en México. {contexto_edad}El paciente habla '{idioma}'. "
-"Escucha el audio o lee el texto y devuelve un JSON con dos claves exactas: "
-"'sintomas' (transcripción exacta de lo que dijo el paciente traducida al español claro) y "
-"'rec' (acción operativa breve para enfermería en español, sin dar diagnósticos)."
-)
-contenidos = [prompt]
-if texto.strip():
-contenidos.append(texto.strip())
-if audio_file is not None:
-tipo_mime = audio_file.type or "audio/wav"
-contenidos.append(types.Part.from_bytes(data=audio_file.getvalue(), mime_type=tipo_mime))
-try:
-disponibles = [
-m.name.replace("models/", "")
-for m in client.models.list()
-if "flash" in m.name.lower() and "image" not in m.name.lower() and "tts" not in m.name.lower()
-]
-if not disponibles:
-disponibles = ["gemini-2.5-flash", "gemini-2.0-flash"]
-except Exception:
-disponibles = ["gemini-2.5-flash", "gemini-2.0-flash"]
-ultimo_error = ""
-for modelo in disponibles:
-try:
-resp = client.models.generate_content(
-model=modelo,
-contents=contenidos,
-config=types.GenerateContentConfig(response_mime_type="application/json")
-)
-datos = json.loads(resp.text)
-return datos.get("sintomas", texto), datos.get("rec", "Valorar en enfermería.")
-except Exception as e:
-ultimo_error = str(e)
-continue
-return f"🎙️ Audio grabado (Info: {ultimo_error[:70]})", "Preparar intérprete y tomar signos vitales."
-if "idioma" not in st.session_state:
-st.session_state.idioma = "Español"
-if "nivel" not in st.session_state:
-st.session_state.nivel = None
-if "parte_kids" not in st.session_state:
-st.session_state.parte_kids = ""
-vista_actual = st.query_params.get("vista", "paciente")
-if vista_actual == "doctor":
-st.title("💻 NexoMed — Panel Doctor")
-st.caption("Vista exclusiva para recepción médica y personal de salud.")
-col_btn1, col_btn2 = st.columns(2)
-if col_btn1.button("🔄 Actualizar lista", type="primary"):
-st.rerun()
-if col_btn2.button("🗑️ Limpiar toda la lista"):
-cola_global.clear()
-st.rerun()
-if not cola_global:
-st.info("No hay pacientes en espera en este momento.")
-else:
-prioridad = {"ROJO": 1, "AMARILLO": 2, "VERDE": 3}
-pacientes_ordenados = sorted(cola_global, key=lambda x: prioridad[x["nivel"]])
-for idx, p in enumerate(pacientes_ordenados):
-with st.container(border=True):
-c1, c2, c3 = st.columns(3)
-etiqueta_ped = " | 🧸 PEDIÁTRICO" if p.get("pediatrico") else ""
-if p["nivel"] == "ROJO":
-c1.error(f"🔴 ROJO{etiqueta_ped}\n\n🕒 {p['hora']}")
-elif p["nivel"] == "AMARILLO":
-c1.warning(f"🟡 AMARILLO{etiqueta_ped}\n\n🕒 {p['hora']}")
-else:
-c1.success(f"🟢 VERDE{etiqueta_ped}\n\n🕒 {p['hora']}")
-c2.write(f"Idioma: {p['idioma']}\n\nSíntomas traducidos: {p['sintomas']}")
-if p["audio_bytes"] is not None:
-c2.audio(p["audio_bytes"], format=p["audio_mime"])
-c3.info(p["rec"])
-if c3.button("Marcar como atendido", key=f"atender_{idx}_{p['hora']}"):
-cola_global.remove(p)
-st.rerun()
-st.stop()
-t = TRADUCCIONES[st.session_state.idioma]
-st.title("NexoMed")
-st.caption(t["subtitulo"])
-cols = st.columns(5)
-for i, lang in enumerate(TRADUCCIONES.keys()):
-if cols[i % 5].button(TRADUCCIONES[lang]["bandera"], key=f"b_{lang}", use_container_width=True):
-st.session_state.idioma = lang
-st.session_state.nivel = None
-st.session_state.parte_kids = ""
-st.rerun()
-st.divider()
-
-Interruptor de Modo Pediátrico
-
-modo_pediatrico = st.toggle(t["modo_kids"])
-if modo_pediatrico:
-st.subheader(t["kids_inst"])
-k1, k2, k3 = st.columns(3)
-with k1:
-if st.button(t["kids_rojo"], type="primary", use_container_width=True):
-st.session_state.nivel = "ROJO"
-cola_global.append({
-"hora": datetime.now(ZONA_MX).strftime("%H:%M:%S"),
-"nivel": "ROJO",
-"idioma": st.session_state.idioma,
-"sintomas": "ALERTA ROJA PEDIÁTRICA INMEDIATA",
-"rec": "Atención pediátrica inmediata en sala de choque.",
-"audio_bytes": None,
-"audio_mime": None,
-"pediatrico": True
-})
-with k2:
-if st.button(t["kids_amarillo"], use_container_width=True):
-st.session_state.nivel = "AMARILLO"
-with k3:
-if st.button(t["kids_verde"], use_container_width=True):
-st.session_state.nivel = "VERDE"
-else:
-st.subheader(t["instruccion"])
-if st.button(t["rojo"], type="primary", use_container_width=True):
-st.session_state.nivel = "ROJO"
-cola_global.append({
-"hora": datetime.now(ZONA_MX).strftime("%H:%M:%S"),
-"nivel": "ROJO",
-"idioma": st.session_state.idioma,
-"sintomas": "ALERTA ROJA INMEDIATA",
-"rec": "Atencion inmediata en sala de choque.",
-"audio_bytes": None,
-"audio_mime": None,
-"pediatrico": False
-})
-if st.button(t["amarillo"], use_container_width=True):
-st.session_state.nivel = "AMARILLO"
-if st.button(t["verde"], use_container_width=True):
-st.session_state.nivel = "VERDE"
-if st.session_state.nivel == "ROJO":
-st.error(t["msg_rojo"])
-elif st.session_state.nivel in ["AMARILLO", "VERDE"]:
-# Selector visual rápido de parte del cuerpo si está en Modo Pediátrico
-if modo_pediatrico:
-st.write(f"{t['kids_donde']}")
-p_cols = st.columns(4)
-for idx_p, parte in enumerate(t["kids_partes"]):
-if p_cols[idx_p].button(parte, key=f"parte_{idx_p}", use_container_width=True):
-st.session_state.parte_kids = parte
-st.info(t["msg_mic"])
-voz = st.audio_input("Voz / Voice")
-txt = st.text_area("Sintomas", value=st.session_state.parte_kids, placeholder=t["placeholder"], label_visibility="collapsed")
-if st.button(t["btn_enviar"], type="primary"):
-if txt.strip() or voz is not None:
-with st.spinner(t["procesando"]):
-sintomas_es, rec_es = escuchar_y_traducir(txt, voz, st.session_state.idioma, es_pediatrico=modo_pediatrico)
-b_audio = voz.getvalue() if voz is not None else None
-m_audio = (voz.type or "audio/wav") if voz is not None else None
-cola_global.append({
-"hora": datetime.now(ZONA_MX).strftime("%H:%M:%S"),
-"nivel": st.session_state.nivel,
-"idioma": st.session_state.idioma,
-"sintomas": sintomas_es,
-"rec": rec_es,
-"audio_bytes": b_audio,
-"audio_mime": m_audio,
-"pediatrico": modo_pediatrico
-})
-st.session_state.parte_kids = ""
-st.success(t["msg_exito"])
-else:
-st.warning(t["msg_vacio"]
